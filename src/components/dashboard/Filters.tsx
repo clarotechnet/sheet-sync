@@ -179,7 +179,7 @@ export const Filters: React.FC = () => {
   if (allData.length === 0) return null;
 
   return (
-    <div className="card">
+    <div className="card z-20">
       <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
         <span className="text-accent">🔍</span>
         Filtros Avançados

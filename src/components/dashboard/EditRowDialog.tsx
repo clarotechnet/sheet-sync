@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label';
 import { externalSupabase } from '@/integrations/supabase/externalClient';
 import { brToIsoDate } from '@/types/atividade';
 import { useToast } from '@/hooks/use-toast';
+import { getActivityStatus } from '@/utils/activityHelpers';
 
 interface EditRowDialogProps {
     open: boolean;
@@ -14,7 +15,7 @@ interface EditRowDialogProps {
     onSaved?: () => void;
 }
 
-const STATUS_OPTIONS = ['Produtiva', 'Pendente', 'Improdutiva', 'Cancelada'] as const;
+const STATUS_OPTIONS = ['Produtiva', 'Pendente', 'Improdutiva', 'Cancelado'] as const;
 
 const pick = (item: Record<string, string | undefined>, keys: string[]) => {
     for (const k of keys) {
@@ -57,7 +58,7 @@ export const EditRowDialog: React.FC<EditRowDialogProps> = ({ open, onOpenChange
             tipo_atividade: item['Tipo de Atividade'] || '',
             contrato: item.Contrato || item.contrato || '',
             cod_baixa_1: getCodBaixa(item),
-            status_atividade: item['Status da Atividade'] || 'Pendente',
+            status_atividade: getActivityStatus(item),
             data: item.Data || '',
             intervalo_tempo: item['Intervalo de Tempo'] || '',
             bairro: item.Bairro || '',
@@ -69,11 +70,11 @@ export const EditRowDialog: React.FC<EditRowDialogProps> = ({ open, onOpenChange
     if (!item) return null;
 
     const numericCod = getNumericCode(form.cod_baixa_1);
-    const statusOS = (item['Status da O.S 1'] || '').trim().toLowerCase();
-    const computedStatus =
-        numericCod != null
-            ? (numericCod >= 409 || statusOS === 'executada' ? 'Produtiva' : 'Improdutiva')
-            : form.status_atividade;
+    const computedStatus = getActivityStatus({
+        ...item,
+        'Cód de Baixa 1': form.cod_baixa_1,
+        'Status da Atividade': form.status_atividade,
+    });
 
     const buildMatch = () => {
         const match: Record<string, string> = {};

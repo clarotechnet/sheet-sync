@@ -1,41 +1,9 @@
 // Toda a logica do codigo de produtividade e improdutivas, pendetes e cancelado
-import { ActivityData, ActivityStatus, TechnicianProductivity, ActivityCount } from '@/types/activity';
+import { ActivityData, TechnicianProductivity, ActivityCount } from '@/types/activity';
 import { EXCLUDED_SERVICE_TYPES } from '@/config/constants';
+import { getActivityStatus } from './activityStatus';
 
-export const getActivityStatus = (item: ActivityData): ActivityStatus => {
-   // Verifica se o status da atividade é "Cancelado"
-  const statusAtividade = (item['Status da Atividade'] || '').trim().toLowerCase();
-  if (statusAtividade === 'cancelado' || statusAtividade === 'cancelada'||statusAtividade ==='não concluído'|| statusAtividade === 'nao concluido') {
-    return 'Cancelado';
-  }
-  
-  const baixa = item['Cód de Baixa 1'] || '';
-  const match = baixa.match(/^(\d+)/);
-  //Motivo de Fechamento Externo
-  const motivoFechamento = (item['Motivo de Fechamento Externo'] || '').trim().toLowerCase();
-  //Executado no Sistema NETSMS = Produtiva, Cancelado no Sistema NETSMS || Liberado no Sistema NETSMS === cancelado 
-  if (match) {
-    const code = parseInt(match[1], 10);
-    // if (code === 106 || code === 306) {
-    //   return 'Improdutiva';
-    // }
-    if (code >= 409 || motivoFechamento === 'executado no sistema netsms') {
-      return 'Produtiva';
-    } else if (motivoFechamento === 'cancelado no sistema netsms' || motivoFechamento === 'liberado no sistema netsms') {
-      return 'Cancelado';
-    }else {
-      return 'Improdutiva';
-    }
-  }else{
-    return 'Pendente';
-  }
-
-  // Sem código numérico, mas Status da O.S 1 === 'Executada' → Produtiva
-  // if (statusOS === 'executada') {
-  //   return 'Produtiva';
-  // }
-  // return 'Pendente';
-};
+export { getActivityStatus };
 
 export const getTechnicianDisplayName = (fullName: string | undefined): string => {
   if (!fullName) return 'Não Informado';

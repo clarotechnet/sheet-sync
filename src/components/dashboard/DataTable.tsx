@@ -12,7 +12,7 @@ type SortOrder = 'none' | 'asc' | 'desc';
 type SortField = 'recurso' | 'tipoAtividade' | 'contrato' | 'codBaixa' | 'status' | 'data' | 'intervalo' | 'tecnologia';
 
 const ITEMS_PER_PAGE = 100;
-const STATUS_OPTIONS = ['Produtiva', 'Pendente', 'Improdutiva', 'Cancelada'] as const;
+const STATUS_OPTIONS = ['Produtiva', 'Pendente', 'Improdutiva', 'Cancelado'] as const;
 
 export const DataTable: React.FC = () => {
   const { filteredData, refreshData } = useDashboard();
@@ -52,21 +52,12 @@ export const DataTable: React.FC = () => {
     return Number.isFinite(n) ? n : null;
   };
 
-  // regra principal: se tem código numérico, ele manda (>=409 produtiva, <409 improdutiva)
   const computeStatus = (item: Record<string, string | undefined>, draft?: { status?: string; cod?: string }) => {
-    const cod = (draft?.cod ?? getCodBaixa(item) ?? '').trim();
-    const numeric = getNumericCode(cod);
-    const statusOS = (item['Status da O.S 1'] || '').trim().toLowerCase();
-
-    if (numeric != null) {
-      return (numeric >= 409 || statusOS === 'executada') ? 'Produtiva' : 'Improdutiva';
-    }
-
-    if (statusOS === 'executada') return 'Produtiva';
-
-    // sem código: usa seu helper
-    if (draft?.status) return draft.status;
-    return getActivityStatus(item);
+    return getActivityStatus({
+      ...item,
+      'Cód de Baixa 1': draft?.cod ?? getCodBaixa(item),
+      'Status da Atividade': draft?.status ?? item['Status da Atividade'],
+    });
   };
 
   const getStatusColor = (status: string) => {
