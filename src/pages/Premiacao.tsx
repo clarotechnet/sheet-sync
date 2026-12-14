@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, CircleDollarSign, Download, MapPin, RefreshCw, Search, UsersRound } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { AppShell } from '@/components/layout/AppShell';
@@ -10,41 +10,8 @@ import { externalSupabase } from '@/integrations/supabase/externalClient';
 import { useGatilhos } from '@/hooks/useGatilhos';
 import { normalizePersonName } from '@/utils/normalizeName';
 import { getGatilhoTipoLabel } from '@/types/gatilhos';
-import type { GatilhoTipo, GatilhoVinculo } from '@/types/gatilhos';
-
-interface ComissionamentoPremiacao {
-  nome: string;
-  valores: number | null;
-  data_exec: string | null;
-  contrato: string | null;
-  proposta: string | null;
-  status: string | null;
-}
-
-interface PremiacaoLinha {
-  key: string;
-  nome: string;
-  cpf: string;
-  setor: string;
-  cidades: string[];
-  tipos: GatilhoTipo[];
-  papeis: string[];
-  idsGatilho: string[];
-  valorInstalador: number;
-  valorAuxiliar: number;
-  valorDeslocamento: number;
-  premioGatilho: number;
-  comissionamento: number;
-  qtdComissionamento: number;
-  total: number;
-}
-
-const formatDateInput = (date: Date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
+import { buildPremiacaoLinhas } from '@/utils/premiacaoReportData';
+import type { ComissionamentoPremiacao } from '@/utils/premiacaoReportData';
 
 const formatDatePtBr = (value: string | null | undefined) => {
   if (!value) return '-';
@@ -57,29 +24,30 @@ const formatMoney = (value: number) =>
 
 const unique = <T,>(values: T[]) => Array.from(new Set(values));
 
-const today = new Date();
-const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
 export default function Premiacao() {
   const gatilhos = useGatilhos();
-  const { fetchData: fetchGatilhos } = gatilhos;
-  const [inicio, setInicio] = useState(formatDateInput(monthStart));
-  const [fim, setFim] = useState(formatDateInput(today));
+  const { fetchData: fetchGatilhos, setSelectedPeriod } = gatilhos;
+  const period = gatilhos.periods.find((item) => item.inicio === gatilhos.activePeriod);
+  const inicio = period?.inicio || '';
+  const fim = period?.fim || '';
+  const periodKey = inicio && fim && fim >= inicio ? inicio + ':' + fim : '';
   const [cidade, setCidade] = useState('TODAS');
   const [search, setSearch] = useState('');
-  const [comissionamento, setComissionamento] = useState<ComissionamentoPremiacao[]>([]);
-  const [loadingComissionamento, setLoadingComissionamento] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [commissionResult, setCommissionResult] = useState<{
+    key: string; rows: ComissionamentoPremiacao[]; error: string | null;
+  } | null>(null);
+  const commissionRequest = useRef<AbortController | null>(null);
 
   const fetchComissionamento = useCallback(async () => {
-    setLoadingComissionamento(true);
-    setError(null);
+    commissionRequest.current?.abort();
+    if (!periodKey) return;
+    const controller = new AbortController();
+    commissionRequest.current = controller;
+    setCommissionResult(null);
     try {
-      let rows: ComissionamentoPremiacao[] = [];
-      let page = 0;
+      const rows: ComissionamentoPremiacao[] = [];
       const pageSize = 1000;
-      let hasMore = true;
-
-      while (hasMore) {
+      for (let page = 0; ; page += 1) {
         const { data, error: queryError } = await externalSupabase
           .from('comissionamento')
           .select('nome, valores, data_exec, contrato, proposta, status')
@@ -87,147 +55,51 @@ export default function Premiacao() {
           .gte('data_exec', inicio)
           .lte('data_exec', fim)
           .order('data_exec', { ascending: true })
-          .range(page * pageSize, (page + 1) * pageSize - 1);
-
+          .order('id', { ascending: true })
+          .range(page * pageSize, (page + 1) * pageSize - 1)
+          .abortSignal(controller.signal);
         if (queryError) throw queryError;
         const pageRows = (data || []) as ComissionamentoPremiacao[];
-        rows = [...rows, ...pageRows];
-        hasMore = pageRows.length === pageSize;
-        page += 1;
+        rows.push(...pageRows);
+        if (pageRows.length < pageSize) break;
       }
-
-      setComissionamento(rows);
+      if (!controller.signal.aborted) setCommissionResult({ key: periodKey, rows, error: null });
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : 'Não foi possível carregar o comissionamento.');
-    } finally {
-      setLoadingComissionamento(false);
+      if (!controller.signal.aborted) {
+        const message = typeof caught === 'object' && caught !== null && 'message' in caught
+          ? String(caught.message) : 'Não foi possível carregar o comissionamento.';
+        setCommissionResult({ key: periodKey, rows: [], error: message });
+      }
     }
-  }, [fim, inicio]);
+  }, [fim, inicio, periodKey]);
 
   const refresh = useCallback(async () => {
     await Promise.all([fetchGatilhos(), fetchComissionamento()]);
   }, [fetchComissionamento, fetchGatilhos]);
 
+  useEffect(() => { void fetchGatilhos(); }, [fetchGatilhos]);
   useEffect(() => {
-    fetchGatilhos();
-  }, [fetchGatilhos]);
+    void fetchComissionamento();
+    return () => commissionRequest.current?.abort();
+  }, [fetchComissionamento]);
 
-  useEffect(() => {
-    if (!inicio || !fim || fim < inicio) return;
-    fetchComissionamento();
-  }, [fetchComissionamento, fim, inicio]);
-
-  const periodoGatilho = useMemo(() => {
-    const period = gatilhos.periods.find((item) => item.inicio === gatilhos.activePeriod);
-    if (!period) return null;
-    return `${formatDatePtBr(period.inicio)} até ${formatDatePtBr(period.fim)}`;
-  }, [gatilhos.activePeriod, gatilhos.periods]);
-  const linhas = useMemo<PremiacaoLinha[]>(() => {
-    const colaboradoresByName = new Map(
-      gatilhos.colaboradores.map((colaborador) => [normalizePersonName(colaborador.nome), colaborador]),
-    );
-    const tecnicosByName = new Map(
-      gatilhos.tecnicosFrente.map((tecnico) => [normalizePersonName(tecnico.nome), tecnico]),
-    );
-    const comissaoByName = new Map<string, { nome: string; valor: number; quantidade: number }>();
-
-    comissionamento.forEach((row) => {
-      const key = normalizePersonName(row.nome);
-      if (!key) return;
-      const current = comissaoByName.get(key) || { nome: row.nome, valor: 0, quantidade: 0 };
-      current.valor += Number(row.valores) || 0;
-      current.quantidade += 1;
-      comissaoByName.set(key, current);
-    });
-
-    const vinculosPorId = new Map<string, GatilhoVinculo[]>();
-    gatilhos.vinculos.forEach((vinculo) => {
-      const current = vinculosPorId.get(vinculo.id_externo) || [];
-      current.push(vinculo);
-      vinculosPorId.set(vinculo.id_externo, current);
-    });
-
-    const result = new Map<string, PremiacaoLinha>();
-
-    const ensure = (nome: string, colaboradorId?: string) => {
-      const normalizedName = normalizePersonName(nome);
-      const cadastro = gatilhos.colaboradores.find((item) => item.id === colaboradorId)
-        || colaboradoresByName.get(normalizedName);
-      const tecnico = tecnicosByName.get(normalizePersonName(cadastro?.nome || nome));
-      const key = cadastro?.id || `nome:${normalizedName}`;
-      if (!result.has(key)) {
-        result.set(key, {
-          key,
-          nome: cadastro?.nome || nome,
-          cpf: cadastro?.cpf || '',
-          setor: cadastro?.setor || '',
-          cidades: tecnico?.cidade ? [tecnico.cidade] : [],
-          tipos: [],
-          papeis: [],
-          idsGatilho: [],
-          valorInstalador: 0,
-          valorAuxiliar: 0,
-          valorDeslocamento: 0,
-          premioGatilho: 0,
-          comissionamento: 0,
-          qtdComissionamento: 0,
-          total: 0,
-        });
-      }
-      return result.get(key)!;
-    };
-
-    gatilhos.ranking.forEach((item) => {
-      const membros = (vinculosPorId.get(item.id_externo) || [])
-        .sort((a, b) => (a.papel === 'INSTALADOR' ? 0 : 1) - (b.papel === 'INSTALADOR' ? 0 : 1));
-
-      membros.forEach((vinculo) => {
-        const linha = ensure(vinculo.colaborador.nome, vinculo.colaborador_id);
-        const dupla = item.tipo === 'DUPLA';
-        if (dupla) {
-          if (vinculo.papel === 'INSTALADOR') {
-            linha.valorInstalador += item.valor_instalador;
-            linha.valorDeslocamento += item.valor_deslocamento;
-          } else {
-            linha.valorAuxiliar += item.valor_auxiliar;
-          }
-        } else {
-          linha.valorInstalador += item.valor_instalador;
-          linha.valorAuxiliar += item.valor_auxiliar;
-          linha.valorDeslocamento += item.valor_deslocamento;
-        }
-
-        // O prêmio da faixa é pessoal para cada membro vinculado à equipe.
-        linha.premioGatilho += item.premio;
-        linha.cidades = unique([...linha.cidades, item.cidade || vinculo.cidade || '-']);
-        linha.tipos = unique([...linha.tipos, ...(item.tipo ? [item.tipo] : [])]);
-        linha.papeis = unique([...linha.papeis, vinculo.papel]);
-        linha.idsGatilho = unique([...linha.idsGatilho, item.id_externo]);
-      });
-    });
-
-    comissaoByName.forEach((comissao, normalizedName) => {
-      const cadastro = colaboradoresByName.get(normalizedName);
-      const linha = ensure(cadastro?.nome || comissao.nome, cadastro?.id);
-      linha.comissionamento += comissao.valor;
-      linha.qtdComissionamento += comissao.quantidade;
-    });
-
-    return Array.from(result.values())
-      .map((linha) => ({
-        ...linha,
-        total: linha.valorInstalador
-          + linha.valorAuxiliar
-          + linha.valorDeslocamento
-          + linha.premioGatilho
-          + linha.comissionamento,
-      }))
-      .sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, 'pt-BR'));
-  }, [comissionamento, gatilhos.colaboradores, gatilhos.ranking, gatilhos.tecnicosFrente, gatilhos.vinculos]);
+  const currentCommission = commissionResult?.key === periodKey ? commissionResult : null;
+  const comissionamento = useMemo(() => currentCommission?.rows || [], [currentCommission]);
+  const error = currentCommission?.error || null;
+  const isLoading = gatilhos.isLoading || gatilhos.isHistoryLoading || Boolean(periodKey && !currentCommission);
+  const canShow = Boolean(periodKey && currentCommission && !isLoading && !error && !gatilhos.error);
+  const linhas = useMemo(() => canShow ? buildPremiacaoLinhas({
+    comissionamento,
+    colaboradores: gatilhos.colaboradores,
+    tecnicosFrente: gatilhos.tecnicosFrente,
+    ranking: gatilhos.ranking,
+    vinculos: gatilhos.viewVinculos,
+    fechado: Boolean(gatilhos.fechamento),
+  }) : [], [canShow, comissionamento, gatilhos.colaboradores, gatilhos.ranking, gatilhos.tecnicosFrente, gatilhos.viewVinculos, gatilhos.fechamento]);
 
   const cidadesDisponiveis = useMemo(
-    () => unique(linhas.flatMap((linha) => linha.cidades).filter((item) => item && item !== '-')).sort((a, b) => a.localeCompare(b, 'pt-BR')),
-    [linhas],
+    () => unique([...linhas.flatMap((linha) => linha.cidades), ...(cidade !== 'TODAS' ? [cidade] : [])].filter((item) => item && item !== '-')).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [linhas, cidade],
   );
 
   const filtered = useMemo(() => {
@@ -267,7 +139,7 @@ export default function Premiacao() {
       'Qtd. Comissionamento': linha.qtdComissionamento,
       Total: linha.total,
     }));
-    const nomesFiltrados = new Set(filtered.map((linha) => normalizePersonName(linha.nome)));
+    const nomesFiltrados = new Set(filtered.flatMap((linha) => linha.nomesComissionamento));
     const detalhes = comissionamento
       .filter((row) => nomesFiltrados.has(normalizePersonName(row.nome)))
       .map((row) => ({
@@ -305,9 +177,6 @@ export default function Premiacao() {
     XLSX.writeFile(wb, `premiacao_${inicio}_${fim}.xlsx`);
   }, [comissionamento, filtered, fim, inicio]);
 
-  const isLoading = gatilhos.isLoading || loadingComissionamento;
-  const invalidPeriod = Boolean(inicio && fim && fim < inicio);
-
   return (
     <AppShell>
       <main className="min-h-screen px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
@@ -320,23 +189,31 @@ export default function Premiacao() {
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" onClick={refresh} disabled={isLoading || invalidPeriod}>
+              <Button type="button" variant="outline" onClick={refresh} disabled={isLoading}>
                 <RefreshCw className={isLoading ? 'animate-spin' : ''} /> Atualizar
               </Button>
-              <Button type="button" onClick={exportExcel} disabled={filtered.length === 0 || invalidPeriod} className="bg-[#e31325] hover:bg-[#c81020]">
+              <Button type="button" onClick={exportExcel} disabled={!canShow || filtered.length === 0} className="bg-[#e31325] hover:bg-[#c81020]">
                 <Download /> Exportar relatório
               </Button>
             </div>
           </header>
           <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="grid gap-4 lg:grid-cols-[1fr_1fr_1fr_1.4fr_auto] lg:items-end">
+            <div className="grid gap-4 lg:grid-cols-[1.8fr_1fr_1.4fr] lg:items-end">
               <div className="space-y-1.5">
-                <Label htmlFor="premiacao-inicio">Data Exec. inicial</Label>
-                <Input id="premiacao-inicio" type="date" value={inicio} onChange={(event) => setInicio(event.target.value)} />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="premiacao-fim">Data Exec. final</Label>
-                <Input id="premiacao-fim" type="date" value={fim} onChange={(event) => setFim(event.target.value)} />
+                <Label htmlFor="premiacao-periodo">Período da premiação</Label>
+                <Select value={gatilhos.activePeriod || undefined} onValueChange={setSelectedPeriod} disabled={gatilhos.isLoading || gatilhos.periods.length === 0}>
+                  <SelectTrigger id="premiacao-periodo" className="bg-white" aria-label="Período da premiação">
+                    <CalendarDays className="h-4 w-4 text-slate-400" />
+                    <SelectValue placeholder="Sem período disponível" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {gatilhos.periods.map((item) => (
+                      <SelectItem key={item.inicio} value={item.inicio}>
+                        {formatDatePtBr(item.inicio)} até {formatDatePtBr(item.fim)} · {item.fechado ? 'Fechado' : 'Aberto'}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label>Cidade</Label>
@@ -366,13 +243,16 @@ export default function Premiacao() {
                   />
                 </div>
               </div>
-              <div className="pb-2 text-sm font-semibold text-slate-500">
-                {periodoGatilho ? `Gatilhos: ${periodoGatilho}` : 'Sem período de gatilho carregado'}
-              </div>
             </div>
-            {invalidPeriod && <p className="mt-3 text-sm font-semibold text-red-700">A data final deve ser igual ou posterior à data inicial.</p>}
+            <p className="mt-3 text-xs text-slate-500">Gatilhos e comissionamento confirmado pela Data Exec. utilizam o mesmo período selecionado.</p>
+            {period?.fechado && <p className="mt-1 text-xs font-medium text-emerald-700">Gatilhos fechados: equipes, valores e prêmios preservados no histórico.</p>}
           </section>
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+          {!canShow && !(error || gatilhos.error) && (
+            <div role="status" className="rounded-lg border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
+              {isLoading ? 'Carregando a premiação do período selecionado...' : 'Nenhum período de gatilhos disponível.'}
+            </div>
+          )}
+          {canShow && <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
             <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
               <div className="flex items-center justify-between text-slate-500"><span className="text-xs font-bold uppercase">Colaboradores</span><UsersRound className="h-4 w-4 text-sky-600" /></div>
               <p className="mt-2 text-2xl font-extrabold text-slate-950">{totals.pessoas}</p>
@@ -393,14 +273,14 @@ export default function Premiacao() {
               <div className="text-xs font-bold uppercase text-emerald-700">Total a pagar</div>
               <p className="mt-2 text-2xl font-extrabold text-emerald-800">{formatMoney(totals.total)}</p>
             </div>
-          </div>
+          </div>}
           {(error || gatilhos.error) && (
             <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
               {error || gatilhos.error}
             </div>
           )}
 
-          <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+          {canShow && <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
             <div className="border-b border-slate-200 bg-slate-50 px-5 py-4">
               <h2 className="font-extrabold text-slate-950">Relatório de premiação por colaborador</h2>
               <p className="mt-1 text-xs text-slate-500">
@@ -456,7 +336,7 @@ export default function Premiacao() {
                 Nenhum colaborador encontrado para os filtros atuais.
               </div>
             )}
-          </section>
+          </section>}
 
           <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-xs leading-5 text-sky-900">
             <strong>Regra aplicada:</strong> individual recebe Inst. + Aux. + Desl. + prêmio do gatilho. Em dupla,
