@@ -63,6 +63,19 @@ test('even an unlinked ID is preserved as unlinked at close; later links cannot 
   assert.equal(closed.vinculos.length, 0);
 });
 
+test('a revisão de vínculos inclui IDs zerados e duplas incompletas apenas do período selecionado', () => {
+  const state = original();
+  const periodo = state.resultados[0].periodo_inicio;
+  state.resultados.push({ ...state.resultados[0], id_externo: '200', valor_ajustado: 0 });
+  state.resultados.push({ ...state.resultados[1], id_externo: '300' });
+  state.vinculos.pop();
+  const ranking = buildLiveGatilhosRanking(state, periodo);
+  assert.deepEqual(ranking.filter((item) => !item.vinculado).map((item) => item.id_externo), ['100', '200']);
+  assert.equal(ranking[1].pontuacao, 0);
+  state.vinculos[0].tipo = 'INDIVIDUAL_CARRO';
+  assert.equal(buildLiveGatilhosRanking(state, periodo)[0].vinculado, true);
+});
+
 test('a zero adjusted score remains zero and live calculations do not mutate the link order', () => {
   const state = original(); state.resultados[0].valor_ajustado = 0;
   state.vinculos.reverse(); const order = state.vinculos.map((v) => v.id);

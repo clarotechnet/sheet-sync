@@ -98,12 +98,21 @@ export function useGatilhos() {
         page += 1;
       }
 
-      const [vinculosResult, faixasResult, colaboradoresResult, tecnicosResult] =
+      // Os vínculos incluem IDs de todos os períodos. Uma página só pode indicar pendências falsas.
+      const vinculos: GatilhoVinculo[] = [];
+      for (let offset = 0; ; offset += pageSize) {
+        const result = await externalSupabase
+          .from('gatilhos_vinculos')
+          .select('id, id_externo, colaborador_id, cidade, tipo, papel, colaborador:colaboradores_cadastrados(id, nome, cpf, setor)')
+          .order('papel').order('id').range(offset, offset + pageSize - 1);
+        if (result.error) throw result.error;
+        const rows = (result.data || []) as unknown as GatilhoVinculo[];
+        vinculos.push(...rows);
+        if (rows.length < pageSize) break;
+      }
+
+      const [faixasResult, colaboradoresResult, tecnicosResult] =
         await Promise.all([
-          externalSupabase
-            .from('gatilhos_vinculos')
-            .select('id, id_externo, colaborador_id, cidade, tipo, papel, colaborador:colaboradores_cadastrados(id, nome, cpf, setor)')
-            .order('papel', { ascending: true }),
           externalSupabase.from('gatilhos_faixas').select('*').order('tipo').order('nivel'),
           externalSupabase
             .from('colaboradores_cadastrados')
@@ -113,7 +122,6 @@ export function useGatilhos() {
         ]);
 
       const firstError = [
-        vinculosResult.error,
         faixasResult.error,
         colaboradoresResult.error,
         tecnicosResult.error,
@@ -125,7 +133,7 @@ export function useGatilhos() {
         fechamentos,
         closureAvailable,
         resultados,
-        vinculos: (vinculosResult.data || []) as unknown as GatilhoVinculo[],
+        vinculos,
         faixas: (faixasResult.data || []) as GatilhoFaixa[],
         colaboradores: (colaboradoresResult.data || []) as ColaboradorCadastrado[],
         tecnicosFrente: (tecnicosResult.data || []) as TecnicoFrente[],

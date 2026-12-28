@@ -24,7 +24,7 @@ export function buildLiveGatilhosRanking(state: GatilhosDataState, periodo: stri
       valor_auxiliar: Number(resultado.valor_auxiliar),
       valor_deslocamento: Number(resultado.valor_deslocamento),
       nomes, nome_exibicao: nomes.length ? nomes.join(' / ') : `ID ${resultado.id_externo} não vinculado`,
-      cidade, tipo, vinculado: nomes.length > 0 && Boolean(tipo) && Boolean(cidade),
+      cidade, tipo, vinculado: nomes.length === (tipo === 'DUPLA' ? 2 : 1) && Boolean(tipo) && Boolean(cidade),
       faixa_atual: faixaAtual, proxima_faixa: proximaFaixa, premio,
     };
   }).sort((a, b) => b.pontuacao - a.pontuacao);

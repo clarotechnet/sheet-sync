@@ -4,25 +4,29 @@ import type { GatilhoRankingItem } from '@/types/gatilhos';
 import { getGatilhoTipoLabel } from '@/types/gatilhos';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 
 interface GatilhosVinculosProps {
   ranking: GatilhoRankingItem[];
   readOnly?: boolean;
+  pendingOnly: boolean;
+  onPendingOnlyChange: (pending: boolean) => void;
   onEdit: (item: GatilhoRankingItem) => void;
 }
 
-export function GatilhosVinculos({ ranking, readOnly = false, onEdit }: GatilhosVinculosProps) {
+export function GatilhosVinculos({ ranking, readOnly = false, pendingOnly, onPendingOnlyChange, onEdit }: GatilhosVinculosProps) {
   const [search, setSearch] = useState('');
   const filtered = useMemo(() => {
     const term = search.trim().toLocaleUpperCase('pt-BR');
-    if (!term) return ranking;
-    return ranking.filter((item) =>
+    const rows = pendingOnly ? ranking.filter((item) => !item.vinculado) : ranking;
+    if (!term) return rows;
+    return rows.filter((item) =>
       `${item.id_externo} ${item.nome_exibicao} ${item.cidade || ''} ${getGatilhoTipoLabel(item.tipo)}`
         .toLocaleUpperCase('pt-BR')
         .includes(term),
     );
-  }, [ranking, search]);
+  }, [ranking, search, pendingOnly]);
 
   const linked = ranking.filter((item) => item.vinculado).length;
 
@@ -39,9 +43,15 @@ export function GatilhosVinculos({ ranking, readOnly = false, onEdit }: Gatilhos
         </div>
       </div>
 
-      <div className="relative max-w-xl">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar ID, colaborador, cidade ou tipo" className="pl-9" />
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative min-w-0 max-w-xl flex-[1_1_20rem]">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar ID, colaborador, cidade ou tipo" className="pl-9" />
+        </div>
+        <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+          <Checkbox checked={pendingOnly} onCheckedChange={(value) => onPendingOnlyChange(value === true)} />
+          Somente pendentes ({ranking.length - linked})
+        </label>
       </div>
 
       <div className="overflow-hidden rounded-md border border-slate-200 bg-white shadow-sm">
@@ -81,7 +91,9 @@ export function GatilhosVinculos({ ranking, readOnly = false, onEdit }: Gatilhos
             </tbody>
           </table>
         </div>
-        {filtered.length === 0 && <div className="py-14 text-center text-sm text-slate-500">Nenhum ID encontrado.</div>}
+        {filtered.length === 0 && <div className="py-14 text-center text-sm text-slate-500">
+          {pendingOnly && linked === ranking.length ? 'Nenhum vínculo pendente neste período.' : 'Nenhum ID encontrado.'}
+        </div>}
       </div>
     </div>
   );

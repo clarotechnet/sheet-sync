@@ -71,12 +71,57 @@ const waitFor = async (predicate) => {
   throw new Error('Timed out waiting for the expected UI state');
 };
 try {
-  await page.goto('http://127.0.0.1:8080/gatilhos');
+  await page.goto((process.argv[4] || 'http://127.0.0.1:8080') + '/gatilhos');
   await page.getByRole('button', { name: 'Fechar período', exact: true }).waitFor();
   await selectPeriod('10');
+  await page.getByRole('textbox', { name: 'Buscar gatilhos por nome ou ID' }).fill('100');
+  // Alterações em outra sessão depois de abrir a tela, incluindo um ID sem produção.
+  state.resultados.push({ ...result, id_externo: '201', valor_ajustado: 0 }, { ...result, id_externo: '202' },
+    { ...state.resultados[0], id_externo: '301' });
+  state.vinculos.push({ ...link, id: 'L3', id_externo: '202' });
+  const fechar = page.getByRole('button', { name: 'Fechar período', exact: true });
+  const confirmar = page.getByRole('button', { name: 'Confirmar fechamento' });
+  const aviso = page.getByRole('alertdialog');
+  await fechar.click();
+  await aviso.waitFor();
+  assert.match(await aviso.innerText(), /2 IDs sem vínculo completo/);
+  assert.match(await aviso.innerText(), /ID 201/);
+  assert.match(await aviso.innerText(), /0 pts/);
+  assert.match(await aviso.innerText(), /ID 202/);
+  assert.match(await aviso.innerText(), /Dupla incompleta/);
+  assert.doesNotMatch(await aviso.innerText(), /ID 301|ID 100/);
+  assert.equal(await confirmar.isDisabled(), true);
+  await aviso.getByRole('checkbox').check();
+  assert.equal(await confirmar.isEnabled(), true);
+  await aviso.getByRole('button', { name: 'Cancelar' }).click();
+  assert.equal(closeCalls, 0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fechar.click();
+  await aviso.waitFor();
+  assert.equal(await confirmar.isDisabled(), true);
+  assert.equal(await aviso.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight), true);
+  if (process.argv[3]) await page.screenshot({ path: `${process.argv[3]}/gatilhos-pendentes-mobile.png` });
+  await aviso.getByRole('button', { name: 'Revisar vínculos' }).click();
+  await page.getByRole('checkbox', { name: 'Somente pendentes (2)' }).waitFor();
+  assert.equal(await page.getByRole('checkbox', { name: /Somente pendentes/ }).isChecked(), true);
+  assert.deepEqual(await page.locator('tbody tr td:first-child').allTextContents(), ['202','201']);
+  assert.equal(closeCalls, 0);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole('button', { name: 'Vincular', exact:true }).first().click();
+  await page.getByRole('dialog').waitFor();
+  assert.equal(await page.locator('#gatilho-id').inputValue(), '202');
+  await page.getByRole('button', { name: 'Cancelar', exact:true }).click();
+
+  // Depois da revisão, uma nova consulta encontra a equipe completa.
+  state.resultados.splice(2);
+  state.vinculos.pop();
+  await page.getByRole('button', { name: 'Ranking', exact: true }).click();
   await page.getByRole('button', { name: 'Fechar período', exact: true }).click();
   await page.getByRole('alertdialog').waitFor();
-  assert.match(await page.getByRole('alertdialog').innerText(), /todos os 1 IDs/);
+  assert.match(await aviso.innerText(), /1 ID,/);
+  assert.equal(await aviso.getByRole('checkbox').count(), 0);
+  assert.equal(await confirmar.isEnabled(), true);
   await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
   assert.equal(closeCalls, 0);
   await page.getByRole('button', { name: 'Fechar período', exact: true }).click();
