@@ -1,0 +1,134 @@
+.diario-folha {
+  container-type: inline-size;
+  background: white;
+  color: #172033;
+  font: 14px/1.35 Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  padding: 22px;
+}
+
+.diario-cabecalho, .diario-folha footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 10px;
+  color: #536177;
+  font-size: 13px;
+}
+
+.diario-cabecalho { margin-bottom: 18px; }
+.diario-cabecalho p { color: #c81124; font-size: 13px; font-weight: 700; }
+.diario-cabecalho h2 { color: #172033; font-size: 22px; font-weight: 700; text-transform: uppercase; }
+.diario-cabecalho h2 span { color: #b7c0cd; padding: 0 4px; }
+.diario-calendario { text-align: right; line-height: 1.6; }
+.diario-calendario strong { color: #172033; }
+
+.diario-superior {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32%;
+  align-items: start;
+  gap: 20px;
+  margin-bottom: 22px;
+}
+
+.diario-rolagem { overflow-x: auto; }
+.diario-folha table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.diario-pontos { min-width: 645px; }
+.diario-pontos col:first-child { width: 41%; }
+.diario-pontos col:nth-child(2) { width: 15%; }
+.diario-pontos col:nth-child(3), .diario-pontos col:nth-child(4) { width: 16%; }
+.diario-projecao { min-width: 880px; }
+.diario-projecao col:first-child { width: 28%; }
+.diario-projecao col:nth-child(2), .diario-projecao col:nth-child(3) { width: 13%; }
+.diario-folha th, .diario-folha td {
+  padding: 7px 6px;
+  text-align: center;
+  vertical-align: middle;
+  border-right: 1px solid #cbd3df;
+  border-bottom: 1px solid #cbd3df;
+}
+
+.diario-folha td:first-child { border-left: 1px solid #cbd3df; }
+.diario-folha th {
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: #d40c20;
+  border-color: #af0d1e;
+}
+.diario-pontos th:first-child, .diario-projecao thead tr:last-child th:first-child { padding-left: 12px; text-align: left; }
+.diario-projecao thead tr:first-child th { background: #ac0d1e; border-color: #860717; font-size: 13px; }
+.diario-folha tbody tr:nth-child(even) { background: #f6f8fa; }
+.diario-folha td { overflow-wrap: anywhere; }
+.diario-pontos td:nth-child(n+4) { text-transform: uppercase; font-size: 12px; }
+.diario-nome { display: flex; align-items: center; gap: 6px; padding: 0 5px; text-align: left; font-size: 13px; font-weight: 600; }
+.diario-nome small { margin-left: auto; flex: none; color: #55647b; font-size: 11px; font-weight: 400; }
+.diario-numero, .diario-premio { font-weight: 700; }
+.diario-premio { color: #04734b; background-color: #e7f8ef; }
+.diario-folha aside { text-align: center; min-width: 0; }
+.diario-folha aside td { font-size: 13px; padding: 6px 2px; }
+.diario-folha aside th { font-size: 11px; padding: 8px 2px; }
+.diario-folha aside small { display: block; font-size: 10px; text-transform: uppercase; color: #536177; }
+.diario-valor { font-weight: 600; }
+.diario-marca {
+  position: relative;
+  overflow: hidden;
+  width: 146px;
+  height: 114px;
+  margin: 14px auto 0;
+}
+/* Recorta apenas as bordas da célula da planilha ao redor da marca. */
+.diario-marca img { position: absolute; max-width: none; width: 154px; top: -3px; left: -2px; }
+.diario-projecao td:nth-child(n+4) { font-size: 13px; }
+.diario-bateu { font-weight: 700; color: #03643b; background: #d8f5e6; }
+.diario-projetado { font-weight: 700; color: #334155; background: #e2e8f0; }
+.diario-folha footer { margin-top: 12px; font-size: 12px; }
+
+/* O html2canvas posiciona a linha de base abaixo da usada pelo navegador com o reset do Tailwind. */
+.diario-png .diario-folha th { padding-block: 1px 13px; }
+.diario-png .diario-folha td { padding-block: 0 14px; }
+.diario-png .diario-folha aside th { padding-block: 2px 14px; }
+.diario-png .diario-folha aside td { padding-block: 0 12px; }
+
+/* Em listas extensas, use toda a largura para não deixar uma coluna vazia sob a marca. */
+@container (min-width: 1001px) {
+  .diario-extenso { grid-template-columns: 100%; }
+  .diario-extenso aside { order: -1; display: flex; align-items: center; gap: 32px; }
+  .diario-extenso aside table { flex: 1; }
+  .diario-extenso .diario-marca { margin: 0; }
+}
+@container (max-width: 1000px) {
+  .diario-superior { grid-template-columns: 100%; }
+  .diario-folha aside { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .diario-folha aside table { flex: 1; max-width: 600px; }
+  .diario-marca { margin: 0 auto; }
+}
+@container (max-width: 610px) {
+  .diario-folha aside { flex-direction: column; }
+  .diario-calendario { text-align: left; }
+  .diario-cabecalho h2 { font-size: 18px; }
+  .diario-nome { flex-direction: column; align-items: start; gap: 2px; padding: 0; font-size: 12px; }
+  .diario-nome small { margin: 0; }
+  .diario-pontos { min-width: 0; font-size: 12px; }
+  .diario-pontos col:first-child { width: 44%; }
+  .diario-pontos col:nth-child(2) { width: 27%; }
+  .diario-pontos col:nth-child(3) { width: 29%; }
+  .diario-pontos :is(th, td) { padding-inline: 2px; }
+  .diario-pontos th { font-size: 10px; }
+  .diario-pontos th:first-child { padding-left: 4px; }
+  .diario-pontos :is(col, th, td):nth-child(n+4) { display: none; }
+  .diario-projecao { min-width: 660px; font-size: 12px; }
+  .diario-projecao col:first-child { width: 23%; }
+  .diario-projecao col:nth-child(2), .diario-projecao col:nth-child(3) { width: 11%; }
+  .diario-projecao th { font-size: 10px; padding-inline: 3px; }
+  .diario-projecao thead tr:first-child th { text-align: left; }
+  .diario-projecao thead tr:last-child th:first-child, .diario-projecao td:first-child {
+    position: sticky;
+    left: 0;
+    background-color: inherit;
+  }
+  .diario-projecao thead tr:last-child th:first-child { background: #d40c20; }
+  .diario-projecao tbody tr:nth-child(odd) { background: white; }
+}

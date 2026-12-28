@@ -7,6 +7,7 @@ import { GatilhosImportDialog } from '@/components/gatilhos/GatilhosImportDialog
 import { GatilhosRanking } from '@/components/gatilhos/GatilhosRanking';
 import { GatilhosVinculos } from '@/components/gatilhos/GatilhosVinculos';
 import { GatilhosFaixas } from '@/components/gatilhos/GatilhosFaixas';
+import { GatilhosDiarios } from '@/components/gatilhos/GatilhosDiarios';
 import { GatilhoVinculoDialog } from '@/components/gatilhos/GatilhoVinculoDialog';
 import { GatilhoPontuacaoDialog } from '@/components/gatilhos/GatilhoPontuacaoDialog';
 import { Button } from '@/components/ui/button';
@@ -22,6 +23,7 @@ const TABS = [
   { id: 'ranking', label: 'Ranking' },
   { id: 'vinculos', label: 'IDs e Equipes' },
   { id: 'faixas', label: 'Faixas de Premiação' },
+  { id: 'diarios', label: 'Gatilhos diários' },
 ];
 
 const formatDate = (value: string) => {
@@ -104,7 +106,9 @@ export default function Gatilhos() {
             </div>
           </header>
 
-          <TabNavigation tabs={TABS} activeTab={activeTab} onTabChange={setActiveTab} />
+          <div className="max-sm:[&_.tabs]:grid max-sm:[&_.tabs]:grid-cols-2 max-sm:[&_.tab-button]:whitespace-normal max-sm:[&_.tab-button]:px-1 max-sm:[&_.tab-button]:py-2 max-sm:[&_.tab-button]:text-xs">
+            <TabNavigation tabs={TABS} activeTab={activeTab} onTabChange={setActiveTab} />
+          </div>
 
           {period && <div className="flex flex-wrap items-center gap-3 text-sm text-slate-500">
             <span>Período selecionado: {formatDate(period.inicio)} até {formatDate(period.fim)}</span>
@@ -132,6 +136,7 @@ export default function Gatilhos() {
                 readOnly={readOnly} disabled={busy} onEditVinculo={(item) => !readOnly && setSelectedItem(item)} onEditPontuacao={(item) => !readOnly && setScoreItem(item)} />}
               {activeTab === 'vinculos' && <GatilhosVinculos ranking={hook.ranking} readOnly={readOnly} onEdit={(item) => !readOnly && setSelectedItem(item)} />}
               {activeTab === 'faixas' && <GatilhosFaixas faixas={hook.viewFaixas} readOnly={readOnly} onSave={hook.saveFaixas} />}
+              {activeTab === 'diarios' && <GatilhosDiarios ranking={hook.ranking} faixas={hook.viewFaixas} periodo={period} />}
             </div>
           )}
         </div>
